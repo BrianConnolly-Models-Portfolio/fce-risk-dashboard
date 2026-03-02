@@ -1,0 +1,462 @@
+---
+title: "Farm Credit East — Portfolio Risk & CECL Dashboard"
+author: "Brian Connolly"
+date: "`r Sys.Date()`"
+output:
+  flexdashboard::flex_dashboard:
+    orientation: rows
+    theme: flatly
+    source_code: embed
+    vertical_layout: scroll   # ADD THIS LINE
+---
+```{r setup, include=FALSE}
+library(flexdashboard)
+library(tidyverse)
+library(scales)
+library(gt)
+
+source("cecl_portfolio.R")
+```
+
+# Portfolio Overview {data-icon="fa-chart-bar"}
+
+## Row 1 {data-height=120}
+
+### Total Net Exposure
+```{r}
+valueBox(
+  value   = dollar(sum(portfolio$net_exposure)),
+  caption = "Total Net Exposure",
+  icon    = "fa-university",
+  color   = "#2D6A4F"
+)
+```
+
+### Total Loans
+```{r}
+valueBox(
+  value   = "500",
+  caption = "Active Loans — 8 Segments",
+  icon    = "fa-file-alt",
+  color   = "#40916C"
+)
+```
+
+### Dairy Concentration
+```{r}
+valueBox(
+  value   = "27.6%",
+  caption = "Dairy — Largest Segment",
+  icon    = "fa-leaf",
+  color   = "#52B788"
+)
+```
+
+### Criticized Loan Rate
+```{r}
+valueBox(
+  value   = percent(mean(portfolio$loan_status != "Current"),
+                    accuracy = 0.1),
+  caption = "Criticized / Classified Loans",
+  icon    = "fa-exclamation-triangle",
+  color   = "#F4A261"
+)
+```
+
+### Avg DSCR
+```{r}
+valueBox(
+  value   = round(mean(portfolio$dscr), 2),
+  caption = "Average DSCR — Portfolio",
+  icon    = "fa-chart-line",
+  color   = "#2D6A4F"
+)
+```
+
+## Row 2 {data-height=500}
+
+### Portfolio Exposure by Segment {data-width=500}
+```{r}
+ggplot(segment_summary,
+       aes(x = segment, y = total_exposure, fill = segment)) +
+  geom_col(show.legend = FALSE, width = 0.7) +
+  geom_text(aes(label = paste0(percent(pct_exposure, accuracy = 0.1),
+                               "\n",
+                               dollar(total_exposure / 1e6,
+                                      accuracy = 0.1), "M")),
+            hjust = -0.1, size = 3.2, fontface = "bold") +
+  coord_flip(clip = "off") +
+  scale_y_continuous(
+    labels = dollar_format(scale = 1e-6, suffix = "M"),
+    expand = expansion(mult = c(0, 0.30))) +
+  scale_fill_manual(values = fce_colors) +
+  labs(x = NULL, y = "Outstanding Balance ($M)",
+       title = "Exposure by Segment") +
+  theme_fce()
+```
+
+### DSCR Distribution {data-width=600}
+```{r}
+ggplot(portfolio, aes(x = dscr, fill = loan_status)) +
+  geom_histogram(binwidth = 0.10, color = "white",
+                 linewidth = 0.3) +
+  geom_vline(xintercept = 1.00, color = "red",
+             linetype = "dashed", linewidth = 1) +
+  geom_vline(xintercept = 1.20, color = "orange",
+             linetype = "dashed", linewidth = 1) +
+  annotate("text", x = 1.00, y = Inf,
+           label = "Break-even (1.0x)",
+           vjust = 2, hjust = 1.1,
+           color = "red", size = 3.2, fontface = "bold") +
+  annotate("text", x = 1.20, y = Inf,
+           label = "Healthy (1.2x)",
+           vjust = 2, hjust = 1.1,
+           color = "orange", size = 3.2, fontface = "bold") +
+  scale_fill_manual(values = c(
+    "Current"         = "#2D6A4F",
+    "Watch"           = "#95D5B2",
+    "Special Mention" = "#F4A261",
+    "Substandard"     = "#E76F51",
+    "Default"         = "#C1121F"
+  )) +
+  labs(x = "DSCR", y = "Number of Loans",
+       fill = "Loan Status",
+       title = "DSCR Distribution") +
+  theme_fce()
+```
+
+## Row 3 {data-height=500}
+
+### Credit Quality Heatmap {data-width=600}
+```{r}
+ggplot(quality_heatmap,
+       aes(x = loan_status, y = segment, fill = pct)) +
+  geom_tile(color = "white", linewidth = 0.5) +
+  geom_text(aes(label = percent(pct, accuracy = 1)),
+            size = 3.5, fontface = "bold", color = "black") +
+  scale_fill_gradient(low = "#D8F3DC", high = "#1B4332",
+                      labels = percent_format()) +
+  labs(x = "Loan Status", y = NULL,
+       fill = "% of Segment",
+       title = "Credit Quality by Segment") +
+  theme_fce() +
+  theme(legend.position = "right")
+```
+
+### Portfolio Risk Scorecard {data-width=600}
+```{r}
+risk_scorecard %>%
+  select(segment, total_loans, total_net_exposure,
+         avg_dscr, n_criticized, pct_criticized,
+         n_dscr_below_100) %>%
+  gt() %>%
+  cols_label(
+    segment            = "Segment",
+    total_loans        = "Loans",
+    total_net_exposure = "Net Exposure",
+    avg_dscr           = "Avg DSCR",
+    n_criticized       = "# Criticized",
+    pct_criticized     = "% Criticized",
+    n_dscr_below_100   = "DSCR < 1.0x"
+  ) %>%
+  fmt_currency(columns = total_net_exposure, decimals = 0) %>%
+  fmt_percent(columns  = pct_criticized, decimals = 1) %>%
+  data_color(
+    columns = pct_criticized,
+    fn      = scales::col_numeric(
+      palette = c("#2D6A4F", "#95D5B2", "#F4A261", "#C1121F"),
+      domain  = c(0, 0.6)
+    )
+  ) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#2D6A4F"),
+                     cell_text(color = "white", weight = "bold")),
+    locations = cells_column_labels()
+  ) %>%
+  tab_options(table.font.size = 11)
+```
+# CECL Model {data-icon="fa-calculator"}
+
+## Row 1 {data-height=150}
+
+### Baseline ECL Reserve
+```{r}
+valueBox(
+  value   = dollar(sum(portfolio$ecl)),
+  caption = "Baseline CECL Reserve",
+  icon    = "fa-shield-alt",
+  color   = "#2D6A4F"
+)
+```
+
+### Reserve Rate
+```{r}
+valueBox(
+  value   = percent(sum(portfolio$ecl) /
+                      sum(portfolio$net_exposure),
+                    accuracy = 0.01),
+  caption = "Reserve Rate",
+  icon    = "fa-percentage",
+  color   = "#40916C"
+)
+```
+
+### Avg Probability of Default
+```{r}
+valueBox(
+  value   = percent(mean(portfolio$pd), accuracy = 0.01),
+  caption = "Average PD",
+  icon    = "fa-exclamation-circle",
+  color   = "#F4A261"
+)
+```
+
+### Avg Loss Given Default
+```{r}
+valueBox(
+  value   = percent(mean(portfolio$lgd), accuracy = 0.01),
+  caption = "Average LGD",
+  icon    = "fa-dollar-sign",
+  color   = "#52B788"
+)
+```
+
+## Row 2 {data-height=500}
+
+### CECL Portfolio Summary
+```{r}
+cecl_portfolio_card
+```
+
+### CECL Reserve by Segment
+```{r}
+segment_table %>%
+  gt() %>%
+  cols_label(
+    segment      = "Segment",
+    n_loans      = "Loans",
+    net_exposure = "Net Exposure",
+    total_ecl    = "ECL Reserve",
+    ecl_rate     = "Reserve Rate",
+    avg_pd       = "Avg PD",
+    avg_lgd      = "Avg LGD"
+  ) %>%
+  fmt_currency(columns = c(net_exposure, total_ecl),
+               decimals = 0) %>%
+  fmt_percent(columns  = c(ecl_rate, avg_pd, avg_lgd),
+              decimals = 2) %>%
+  data_color(
+    columns = ecl_rate,
+    rows    = segment != "TOTAL PORTFOLIO",
+    fn      = scales::col_numeric(
+      palette = c("#2D6A4F", "#95D5B2", "#F4A261", "#C1121F"),
+      domain  = c(0, 0.15)
+    )
+  ) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#2D6A4F"),
+                     cell_text(weight = "bold", color = "white")),
+    locations = cells_body(rows = segment == "TOTAL PORTFOLIO")
+  ) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#2D6A4F"),
+                     cell_text(color = "white", weight = "bold")),
+    locations = cells_column_labels()
+  ) %>%
+  tab_options(table.font.size = 11,
+              row.striping.include_table_body = TRUE)
+```
+
+# Stress Testing {data-icon="fa-bolt"}
+
+## Row 1 {data-height=150}
+
+### Tariff Shock Reserve
+```{r}
+valueBox(
+  value   = dollar(sum(portfolio_tariff$ecl_stressed)),
+  caption = "Tariff Shock ECL Reserve",
+  icon    = "fa-globe",
+  color   = "#F4A261"
+)
+```
+
+### Rate Shock Reserve
+```{r}
+valueBox(
+  value   = dollar(sum(portfolio_rates$ecl_stressed)),
+  caption = "Extended High Rates ECL Reserve",
+  icon    = "fa-chart-line",
+  color   = "#E76F51"
+)
+```
+
+### Combined Shock Reserve
+```{r}
+valueBox(
+  value   = dollar(sum(portfolio_combined$ecl_stressed)),
+  caption = "Combined Shock ECL Reserve",
+  icon    = "fa-exclamation-triangle",
+  color   = "#C1121F"
+)
+```
+
+### Additional Capital Required
+```{r}
+valueBox(
+  value   = dollar(sum(portfolio_combined$ecl_stressed) -
+                     sum(portfolio$ecl)),
+  caption = "Additional Capital — Combined Shock",
+  icon    = "fa-plus-circle",
+  color   = "#C1121F"
+)
+```
+
+## Row 2 {data-height=450}
+
+### ECL Reserve by Scenario
+```{r}
+ggplot(stressed_by_segment,
+       aes(x = reorder(segment, ecl), y = ecl,
+           fill = scenario)) +
+  geom_col(position = "dodge", width = 0.7) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = dollar_format(scale = 1e-6,
+                           suffix = "M", accuracy = 0.1)) +
+  scale_fill_manual(values = c(
+    "Baseline"            = "#2D6A4F",
+    "Tariff Shock"        = "#F4A261",
+    "Extended High Rates" = "#E76F51",
+    "Combined Shock"      = "#C1121F"
+  )) +
+  labs(x = NULL, y = "ECL Reserve ($M)",
+       fill = "Scenario",
+       title = "ECL Reserve — All Scenarios by Segment") +
+  theme_fce()
+```
+
+## Row 3 {data-height=450}
+
+### Stress Test Executive Summary
+```{r}
+tibble(
+  scenario    = c("Baseline CECL Reserve",
+                  "Tariff Shock",
+                  "Extended High Rates",
+                  "Combined Shock"),
+  ecl_reserve = c(8136864, 16404762, 10461923, 19756586),
+  vs_baseline = c(0, 8267898, 2325059, 11619722),
+  pct_change  = c(0, 1.0161, 0.2857, 1.4280),
+  stress_level = c("✅ Current Position",
+                   "🔴 Severe Stress",
+                   "🟠 Elevated Stress",
+                   "🔴 Severe Stress"),
+  narrative   = c(
+    "Expected loss under current portfolio conditions",
+    "2025 China/Canada/Mexico trade disruption",
+    "Fed funds rate persistence above 5%",
+    "Both scenarios at 85% intensity"
+  )
+) %>%
+  gt() %>%
+  tab_header(
+    title    = md("**Stress Test Executive Summary**"),
+    subtitle = md("*Reserve adequacy under adverse scenarios*")
+  ) %>%
+  cols_label(
+    scenario     = "Scenario",
+    ecl_reserve  = "ECL Reserve",
+    vs_baseline  = "$ vs. Baseline",
+    pct_change   = "% Change",
+    stress_level = "Stress Level",
+    narrative    = "Key Driver"
+  ) %>%
+  fmt_currency(columns = c(ecl_reserve, vs_baseline),
+               decimals = 0) %>%
+  fmt_percent(columns  = pct_change, decimals = 1) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#D8F3DC"),
+                     cell_text(weight = "bold")),
+    locations = cells_body(
+      rows = scenario == "Baseline CECL Reserve")
+  ) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#FFE8E8"),
+                     cell_text(weight = "bold")),
+    locations = cells_body(rows = scenario == "Combined Shock")
+  ) %>%
+  tab_style(
+    style     = cell_text(color = "black", weight = "bold"),
+    locations = cells_body(columns = pct_change)
+  ) %>%
+  data_color(
+    columns = pct_change,
+    fn      = scales::col_numeric(
+      palette = c("#2D6A4F", "#F4A261", "#C1121F"),
+      domain  = c(0, 1.5)
+    )
+  ) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#2D6A4F"),
+                     cell_text(color = "white", weight = "bold")),
+    locations = cells_column_labels()
+  ) %>%
+  tab_options(table.font.size = 11,
+              row.striping.include_table_body = TRUE)
+```
+
+### Segment Stress Detail
+```{r}
+bind_rows(segment_stress_table, segment_stress_totals) %>%
+  select(segment, ecl_baseline, ecl_tariff,
+         ecl_rates, ecl_combined,
+         pct_increase_tariff, pct_increase_rates,
+         pct_increase_combined) %>%
+  gt() %>%
+  cols_label(
+    segment               = "Segment",
+    ecl_baseline          = "Baseline",
+    ecl_tariff            = "Tariff",
+    ecl_rates             = "Rates",
+    ecl_combined          = "Combined",
+    pct_increase_tariff   = "% Δ Tariff",
+    pct_increase_rates    = "% Δ Rates",
+    pct_increase_combined = "% Δ Combined"
+  ) %>%
+  fmt_currency(
+    columns  = c(ecl_baseline, ecl_tariff,
+                 ecl_rates, ecl_combined),
+    decimals = 0
+  ) %>%
+  fmt_percent(
+    columns  = c(pct_increase_tariff, pct_increase_rates,
+                 pct_increase_combined),
+    decimals = 1
+  ) %>%
+  data_color(
+    columns = pct_increase_combined,
+    rows    = segment != "TOTAL PORTFOLIO",
+    fn      = scales::col_numeric(
+      palette = c("#2D6A4F", "#95D5B2", "#F4A261", "#C1121F"),
+      domain  = c(0, 3.5)
+    )
+  ) %>%
+  tab_style(
+    style     = cell_text(color = "black", weight = "bold"),
+    locations = cells_body(columns = pct_increase_combined)
+  ) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#2D6A4F"),
+                     cell_text(weight = "bold", color = "white")),
+    locations = cells_body(
+      rows = segment == "TOTAL PORTFOLIO")
+  ) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#2D6A4F"),
+                     cell_text(color = "white", weight = "bold")),
+    locations = cells_column_labels()
+  ) %>%
+  tab_options(table.font.size = 11,
+              row.striping.include_table_body = TRUE)
+```

@@ -363,17 +363,39 @@ ggplot(stressed_by_segment,
   coord_flip() +
   scale_y_continuous(
     labels = dollar_format(scale = 1e-6,
-                           suffix = "M", accuracy = 0.1)) +
-  scale_fill_manual(values = c(
-    "Baseline"            = "#2D6A4F",
-    "Tariff Shock"        = "#F4A261",
-    "Extended High Rates" = "#E76F51",
-    "Combined Shock"      = "#C1121F"
-  )) +
-  labs(x = NULL, y = "ECL Reserve ($M)",
-       fill = "Scenario",
-       title = "ECL Reserve — All Scenarios by Segment") +
-  theme_fce()
+                           suffix = "M", accuracy = 0.1),
+    expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_manual(
+    values = c(
+      "Baseline"            = "#2D6A4F",
+      "Tariff Shock"        = "#F4A261",
+      "Extended High Rates" = "#E76F51",
+      "Combined Shock"      = "#C1121F"
+    )
+  ) +
+  labs(
+    x     = NULL,
+    y     = "ECL Reserve ($M)",
+    fill  = "Scenario",
+    title = NULL
+  ) +
+  theme_fce() +
+  theme(
+    legend.position  = "bottom",
+    legend.direction = "horizontal",
+    legend.text      = element_text(size = 9),
+    legend.title     = element_text(size = 10,
+                                     face = "bold"),
+    legend.key.size  = unit(0.4, "cm"),
+    legend.spacing.x = unit(0.3, "cm"),
+    plot.margin      = margin(5, 15, 5, 5)
+  ) +
+  guides(
+    fill = guide_legend(
+      nrow     = 2,    # Two rows — fixes cutoff
+      byrow    = TRUE  # Fill left to right
+    )
+  )
 ```
 
 ## Row 3 {data-height=450}

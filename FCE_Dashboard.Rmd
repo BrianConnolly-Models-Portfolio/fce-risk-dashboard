@@ -73,7 +73,7 @@ valueBox(
 )
 ```
 
-## Row 2 {data-height=520}
+## Row 2 {data-height=500}
 
 ### Portfolio Exposure by Segment {data-width=500}
 ```{r}
@@ -90,7 +90,8 @@ ggplot(segment_summary,
     labels = dollar_format(scale = 1e-6, suffix = "M"),
     expand = expansion(mult = c(0, 0.35))) +
   scale_fill_manual(values = fce_colors) +
-  labs(x = NULL, y = "Outstanding Balance ($M)", title = NULL) +
+  labs(x = NULL, y = "Outstanding Balance ($M)",
+       title = NULL) +
   theme_fce()
 ```
 
@@ -119,31 +120,25 @@ ggplot(portfolio, aes(x = dscr, fill = loan_status)) +
       "Substandard"     = "#E76F51",
       "Default"         = "#C1121F"
     ),
-    # Force all 5 labels to show in legend
     breaks = c("Current", "Watch",
                "Special Mention", "Substandard", "Default")
   ) +
   scale_x_continuous(breaks = seq(0.5, 2.25, 0.25)) +
-  labs(x    = "DSCR",
-       y    = "Number of Loans",
-       fill = "Loan Status",
-       title = NULL) +
+  labs(x = "DSCR", y = "Number of Loans",
+       fill = "Loan Status", title = NULL) +
   theme_fce() +
   theme(
     legend.position  = "bottom",
     legend.direction = "horizontal",
     legend.text      = element_text(size = 8),
-    legend.title     = element_text(size = 9,
-                                     face = "bold"),
-    # Give legend more room
+    legend.title     = element_text(size = 9, face = "bold"),
     legend.key.size  = unit(0.4, "cm"),
-    legend.spacing.x = unit(0.2, "cm"),
-    plot.margin      = margin(5, 10, 5, 10)
+    legend.spacing.x = unit(0.2, "cm")
   ) +
-  guides(fill = guide_legend(nrow = 1))  # Force single row
+  guides(fill = guide_legend(nrow = 1))
 ```
 
-## Row 3 {data-height=520}
+## Row 3 {data-height=500}
 
 ### Credit Quality Heatmap {data-width=600}
 ```{r}
@@ -161,9 +156,8 @@ ggplot(quality_heatmap,
     "Substandard"     = "Sub-\nstandard",
     "Default"         = "Default"
   )) +
-  labs(x     = NULL,
-       y     = NULL,
-       fill  = "% of\nSegment",
+  labs(x = NULL, y = NULL,
+       fill = "% of\nSegment",
        title = NULL) +
   theme_fce() +
   theme(
@@ -177,24 +171,68 @@ ggplot(quality_heatmap,
   )
 ```
 
-### Portfolio Risk Scorecard {data-width=600}
+### Geographic Exposure by State {data-width=600}
+```{r}
+ggplot(state_summary,
+       aes(x = state, y = total_exposure, fill = avg_dscr)) +
+  geom_col(width = 0.7) +
+  geom_text(aes(label = paste0(dollar(total_exposure / 1e6,
+                                       accuracy = 1), "M\n(",
+                               n_loans, " loans)")),
+            hjust = -0.1, size = 3.0) +
+  coord_flip(clip = "off") +
+  scale_y_continuous(
+    labels = dollar_format(scale = 1e-6, suffix = "M"),
+    expand = expansion(mult = c(0, 0.35))) +
+  scale_fill_gradient(
+    low   = "#E76F51",
+    high  = "#2D6A4F",
+    name  = "Avg DSCR",
+    limits = c(1.0, 1.7)
+  ) +
+  labs(x = NULL, y = "Outstanding Balance ($M)",
+       title = NULL) +
+  theme_fce() +
+  theme(
+    legend.position  = "right",
+    legend.key.height = unit(1.2, "cm")
+  )
+```
+
+## Row 4 {data-height=520}
+
+### Portfolio Risk Scorecard by Segment
 ```{r}
 risk_scorecard %>%
-  select(segment, total_loans, total_net_exposure,
-         avg_dscr, n_criticized, pct_criticized,
-         n_dscr_below_100) %>%
   gt() %>%
-  cols_label(
-    segment            = "Segment",
-    total_loans        = "Loans",
-    total_net_exposure = "Net Exposure",
-    avg_dscr           = "Avg DSCR",
-    n_criticized       = "# Criticized",
-    pct_criticized     = "% Criticized",
-    n_dscr_below_100   = "DSCR < 1.0x"
+  tab_header(
+    title    = md("**Portfolio Risk Scorecard by Segment**"),
+    subtitle = md("*Ranked by % criticized — Watch, Special Mention, Substandard, Default*")
   ) %>%
-  fmt_currency(columns = total_net_exposure, decimals = 0) %>%
-  fmt_percent(columns  = pct_criticized, decimals = 1) %>%
+  cols_label(
+    segment              = "Segment",
+    total_loans          = "Total Loans",
+    total_net_exposure   = "Net Exposure",
+    avg_dscr             = "Avg DSCR",
+    avg_ltv              = "Avg LTV",
+    n_current            = "Current",
+    n_watch              = "Watch",
+    n_special_mention    = "Spec. Mention",
+    n_substandard        = "Substandard",
+    n_default            = "Default",
+    n_criticized         = "Total Criticized",
+    pct_criticized       = "% Criticized",
+    criticized_exposure  = "At-Risk Exposure",
+    pct_exposure_at_risk = "% Exposure At-Risk",
+    n_dscr_below_120     = "DSCR < 1.2x",
+    n_dscr_below_100     = "DSCR < 1.0x"
+  ) %>%
+  fmt_currency(columns = c(total_net_exposure,
+                            criticized_exposure),
+               decimals = 0) %>%
+  fmt_percent(columns  = c(pct_criticized,
+                            pct_exposure_at_risk),
+              decimals = 1) %>%
   data_color(
     columns = pct_criticized,
     fn      = scales::col_numeric(
@@ -202,17 +240,52 @@ risk_scorecard %>%
       domain  = c(0, 0.6)
     )
   ) %>%
+  data_color(
+    columns = avg_dscr,
+    fn      = scales::col_numeric(
+      palette = c("#C1121F", "#F4A261", "#2D6A4F"),
+      domain  = c(1.0, 1.7)
+    )
+  ) %>%
+  tab_style(
+    style     = cell_fill(color = "#FFF0F0"),
+    locations = cells_body(columns = n_default)
+  ) %>%
+  tab_spanner(
+    label   = "Loan Count by Status",
+    columns = c(n_current, n_watch, n_special_mention,
+                n_substandard, n_default)
+  ) %>%
+  tab_spanner(
+    label   = "DSCR Danger Zone",
+    columns = c(n_dscr_below_120, n_dscr_below_100)
+  ) %>%
+  tab_spanner(
+    label   = "Risk Summary",
+    columns = c(n_criticized, pct_criticized,
+                criticized_exposure, pct_exposure_at_risk)
+  ) %>%
   tab_style(
     style     = list(cell_fill(color = "#2D6A4F"),
                      cell_text(color = "white",
                                weight = "bold")),
     locations = cells_column_labels()
   ) %>%
+  tab_style(
+    style     = list(cell_fill(color = "#40916C"),
+                     cell_text(color = "white",
+                               weight = "bold")),
+    locations = cells_column_spanners()
+  ) %>%
   tab_options(
-    table.font.size                 = 12,
+    table.font.size                 = 11,
+    heading.title.font.size         = 14,
     row.striping.include_table_body = TRUE,
     row.striping.background_color   = "#F9F9F9",
-    table.width                     = pct(95)
+    table.width                     = pct(100)
+  ) %>%
+  tab_source_note(
+    source_note = "Net exposure used throughout. Criticized = Watch + Special Mention + Substandard + Default."
   )
 ```
 # CECL Model {data-icon="fa-calculator"}
